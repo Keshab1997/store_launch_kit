@@ -400,7 +400,122 @@ def build_from_config(config: dict[str, Any], out_dir: pathlib.Path, base_dir: p
     return generated
 
 
+def smart_fit_to_size(
+    source_path: pathlib.Path,
+    target_size: tuple[int, int],
+    output_path: pathlib.Path,
+    *,
+    mode: str = "cover",
+) -> pathlib.Path:
+    """Resizes any AI-generated artwork to exact Play Store pixel dimensions
+    without distortion.
+
+    - mode='cover': scales proportionally and center-crops cleanly.
+    - mode='contain': keeps 100% of the artwork visible over a smoothly blurred
+      matching backdrop (never clips headlines or mascots!).
+    """
+    tw, th = target_size
+    with Image.open(source_path) as raw:
+        img = raw.convert("RGB")
+        if mode == "contain":
+            # Blurred edge-matched background
+            bg_scale = max(tw / img.width, th / img.height)
+            bg = img.resize(
+                (max(tw, int(img.width * bg_scale)), max(th, int(img.height * bg_scale))),
+                Image.Resampling.LANCZOS,
+            )
+            left = (bg.width - tw) // 2
+            top = (bg.height - th) // 2
+            bg = bg.crop((left, top, left + tw, top + th)).filter(ImageFilter.GaussianBlur(radius=28))
+
+            fg_scale = min(tw / img.width, th / img.height)
+            fg = img.resize(
+                (max(1, int(img.width * fg_scale)), max(1, int(img.height * fg_scale))),
+                Image.Resampling.LANCZOS,
+            )
+            bg.paste(fg, ((tw - fg.width) // 2, (th - fg.height) // 2))
+            result = bg
+        else:
+            scale = max(tw / img.width, th / img.height)
+            resized = img.resize(
+                (max(tw, int(img.width * scale)), max(th, int(img.height * scale))),
+                Image.Resampling.LANCZOS,
+            )
+            left = (resized.width - tw) // 2
+            top = (resized.height - th) // 2
+            result = resized.crop((left, top, left + tw, top + th))
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    result.save(output_path, format="PNG", optimize=True)
+    return output_path
+
+
+def run_finalize(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="store_launch_kit.py finalize",
+        description="Snap AI-generated visuals to exact Google Play Console PNG dimensions.",
+    )
+    parser.add_argument("--feature-graphic", type=pathlib.Path, help="AI feature graphic image")
+    parser.add_argument("--screenshots", nargs="*", type=pathlib.Path, default=[], help="AI promo screenshots")
+    parser.add_argument("--icon", type=pathlib.Path, help="AI app icon image")
+    parser.add_argument("--fit", choices=("cover", "contain"), default="contain", help="Fit strategy (default: contain so no headline/mascot is clipped)")
+    parser.add_argument("--name", default="My Flutter App", help="App display name for RELEASE_NOTES.md")
+    parser.add_argument("--version", default="1.0.0", help="Release version string")
+    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("play_store_ready"), help="Output directory")
+    args = parser.parse_args(argv)
+
+    written: list[pathlib.Path] = []
+    if args.feature_graphic and args.feature_graphic.is_file():
+        written.append(
+            smart_fit_to_size(
+                args.feature_graphic,
+                (1024, 500),
+                args.out / "feature_graphic_1024x500.png",
+                mode=args.fit,
+            )
+        )
+    if args.icon and args.icon.is_file():
+        written.append(
+            smart_fit_to_size(
+                args.icon,
+                (512, 512),
+                args.out / "store_icon_512x512.png",
+                mode="cover",
+            )
+        )
+    for idx, shot in enumerate(args.screenshots, start=1):
+        if shot.is_file():
+            written.append(
+                smart_fit_to_size(
+                    shot,
+                    (1080, 1920),
+                    args.out / f"screenshot_{idx:02d}_1080x1920.png",
+                    mode=args.fit,
+                )
+            )
+    written.append(
+        write_release_notes(
+            app_name=args.name,
+            version=args.version,
+            highlights_en=["Fresh new UI & performance improvements", "Bug fixes and stability polish"],
+            highlights_bn=["নতুন ডিজাইন ও আরও দ্রুত পারফরম্যান্স", "ছোটখাটো বাগ ফিক্স এবং স্থায়িত্ব বৃদ্ধি"],
+            output_path=args.out / "RELEASE_NOTES.md",
+        )
+    )
+    for f in written:
+        print(f"[OK] {f}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(argv) if argv is not None else None
+    if raw_argv and raw_argv[0] == "finalize":
+        return run_finalize(raw_argv[1:])
+    if raw_argv is None:
+        import sys
+        if len(sys.argv) > 1 and sys.argv[1] == "finalize":
+            return run_finalize(sys.argv[2:])
+
     parser = argparse.ArgumentParser(description="Generate Play Store launch graphics & release notes.")
     parser.add_argument("--config", type=pathlib.Path, help="Path to store_pack.json")
     parser.add_argument("--name", default="My Flutter App", help="App display name (when not using --config)")
