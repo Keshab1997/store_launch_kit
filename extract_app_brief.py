@@ -161,7 +161,7 @@ def discover_screenshots(app_dir: pathlib.Path, *, run_capture: bool = False) ->
     for folder in (".agent-screens", "screenshots", "assets/screenshots"):
         d = app_dir / folder
         if d.is_dir():
-            found.extend(sorted(p for p in d.glob("*.png") if p.is_file()))
+            found.extend(sorted(p for p in d.rglob("*.png") if p.is_file()))
     return [str(p.resolve()) for p in found[:6]]
 
 
