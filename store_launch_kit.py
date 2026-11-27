@@ -152,7 +152,8 @@ def render_feature_graphic(
     add_soft_glow(canvas, (140, 90), 220, accent_hex, alpha=70)
     add_soft_glow(canvas, (890, 420), 240, accent_hex, alpha=80)
 
-    draw = ImageDraw.Draw(canvas)
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
     f_badge = load_font(18, bold=True, custom_path=font_bold)
     f_title = load_font(56, bold=True, custom_path=font_bold)
     f_tag = load_font(25, bold=False, custom_path=font_regular)
@@ -162,46 +163,60 @@ def render_feature_graphic(
     left_x = 64
     max_chars = 28 if has_hero else 42
 
-    # Accent eyebrow chip
+    # Accent eyebrow chip (alpha-composited frosted glass)
     ar, ag, ab = parse_hex(accent_hex)
-    draw.rounded_rectangle((left_x, 58, left_x + 210, 96), radius=19, fill=(ar, ag, ab, 48), outline=(ar, ag, ab, 170), width=2)
-    draw.text((left_x + 20, 67), "GOOGLE PLAY APP", fill=(255, 255, 255, 240), font=f_badge)
+    eyebrow = "GOOGLE PLAY APP"
+    eb = odraw.textbbox((0, 0), eyebrow, font=f_badge)
+    ew = (eb[2] - eb[0]) + 40
+    odraw.rounded_rectangle((left_x, 58, left_x + ew, 98), radius=20, fill=(ar, ag, ab, 60), outline=(ar, ag, ab, 200), width=2)
 
-    # App title
-    draw.text((left_x, 122), app_name, fill=(255, 255, 255, 255), font=f_title)
-
-    # Wrapped tagline
-    y = 200
-    for line in textwrap.wrap(tagline, width=max_chars)[:3]:
-        draw.text((left_x, y), line, fill=(226, 232, 240, 235), font=f_tag)
-        y += 36
-
-    # Feature pills
+    # Feature pills (frosted glass)
     px = left_x
     py = 360
+    pill_positions: list[tuple[int, int, str]] = []
     for pill in pills[:3]:
-        bbox = draw.textbbox((0, 0), pill, font=f_pill)
+        bbox = odraw.textbbox((0, 0), pill, font=f_pill)
         tw = bbox[2] - bbox[0]
-        pw = tw + 34
+        pw = tw + 36
         if px + pw > (640 if has_hero else 960):
             break
-        draw.rounded_rectangle((px, py, px + pw, py + 44), radius=22, fill=(255, 255, 255, 28), outline=(255, 255, 255, 80), width=1)
-        draw.text((px + 17, py + 11), pill, fill=(255, 255, 255, 245), font=f_pill)
+        odraw.rounded_rectangle((px, py, px + pw, py + 46), radius=23, fill=(255, 255, 255, 36), outline=(255, 255, 255, 110), width=2)
+        pill_positions.append((px + 18, py + 11, pill))
         px += pw + 14
+
+    if not has_hero:
+        # Clean right-side stylized frosted monogram badge
+        bx0, by0, bx1, by1 = 716, 110, 956, 350
+        odraw.rounded_rectangle((bx0, by0, bx1, by1), radius=54, fill=(255, 255, 255, 30), outline=(ar, ag, ab, 210), width=3)
+
+    canvas.alpha_composite(overlay)
+    draw = ImageDraw.Draw(canvas)
+
+    draw.text((left_x + 20, 68), eyebrow, fill=(255, 255, 255, 255), font=f_badge)
+
+    # App title
+    draw.text((left_x, 124), app_name, fill=(255, 255, 255, 255), font=f_title)
+
+    # Wrapped tagline
+    y = 204
+    for line in textwrap.wrap(tagline, width=max_chars)[:3]:
+        draw.text((left_x, y), line, fill=(226, 232, 240, 255), font=f_tag)
+        y += 38
+
+    for tx, ty, pill in pill_positions:
+        draw.text((tx, ty), pill, fill=(255, 255, 255, 255), font=f_pill)
 
     if has_hero:
         assert hero_screenshot is not None
         with Image.open(hero_screenshot) as shot:
             draw_rounded_phone(canvas, shot, (690, 44, 964, 520), bezel=14, radius=36)
     else:
-        # Clean right-side stylized monogram badge
-        bx0, by0, bx1, by1 = 720, 110, 956, 346
-        draw.rounded_rectangle((bx0, by0, bx1, by1), radius=54, fill=(255, 255, 255, 24), outline=(ar, ag, ab, 170), width=3)
+        bx0, by0 = 716, 110
         initials = "".join(word[0].upper() for word in app_name.split()[:2]) or "A"
         f_mono = load_font(96, bold=True, custom_path=font_bold)
         mb = draw.textbbox((0, 0), initials, font=f_mono)
         mw, mh = mb[2] - mb[0], mb[3] - mb[1]
-        draw.text((bx0 + (236 - mw) // 2, by0 + (236 - mh) // 2 - 12), initials, fill=(255, 255, 255, 250), font=f_mono)
+        draw.text((bx0 + (240 - mw) // 2, by0 + (240 - mh) // 2 - 14), initials, fill=(255, 255, 255, 255), font=f_mono)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.convert("RGB").save(output_path, format="PNG", optimize=True)
