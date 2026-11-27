@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+dist/
+store_pack_out/
+*.pyc
+.DS_Store

@@ -1,0 +1,25 @@
+{
+  "app_name": "Khoroch Diary",
+  "tagline": "Offline-first personal finance & daily khata in English and Bangla",
+  "version": "1.2.0",
+  "primary_color": "#0F172A",
+  "secondary_color": "#0F766E",
+  "accent_color": "#2DD4BF",
+  "pills": [
+    "100% Offline",
+    "Encrypted Backup",
+    "EN & Bangla"
+  ],
+  "make_icon": true,
+  "screenshots": [],
+  "highlights_en": [
+    "Encrypted local JSON backup & instant restore",
+    "Faster expense entry with Lakh/Crore formatting",
+    "Improved dark mode contrast and bug fixes"
+  ],
+  "highlights_bn": [
+    "পাসওয়ার্ড সুরক্ষিত অফলাইন ব্যাকআপ ও রিস্টোর",
+    "আরও দ্রুত দৈনিক খরচ লেখার সুবিধা",
+    "ডার্ক মোড উন্নতি এবং ছোটখাটো বাগ ফিক্স"
+  ]
+}
